@@ -1,4 +1,4 @@
-# 한글 표 삽입기 v1.3
+# 한글 표 삽입기 v1.4
 #
 # 한 목록에 모든 표가 나옵니다. 항목을 누르면 열려 있는 한글의 커서 위치에 표가 들어갑니다.
 #   - templates 폴더의 디자인 견본(.hwpx) : 위쪽 [줄]·[칸]에 정한 크기로 만들어 넣습니다.
@@ -29,12 +29,17 @@ except Exception:  # pywin32가 없으면 화면은 뜨되 삽입할 때 안내 
 
 from hwp_table_builder import build_table_hwpx, describe_table, parametrize_problem, TemplateError
 
+try:  # 접속 승인 모듈(승인 서버: 딸깍 지도·법령 뷰어와 같은 서버)
+    import hwp_access
+except Exception:
+    hwp_access = None
+
 try:  # 자동 업데이트 모듈(없어도 프로그램은 그대로 돌아간다)
     import hwp_updater
 except Exception:
     hwp_updater = None
 
-APP_VERSION = "1.3"
+APP_VERSION = "1.4"
 # exe로 묶어 실행할 때는 exe가 있는 폴더를, 그냥 실행할 때는 이 파일이 있는 폴더를 기준으로 삼는다
 if getattr(sys, "frozen", False):
     BASE_DIR = os.path.dirname(os.path.abspath(sys.executable))
@@ -336,6 +341,13 @@ class App(tk.Tk):
         self.update_repo = str(s.get("update_repo", "")).strip()  # 'GitHub계정/저장소'
         self.update_branch = str(s.get("update_branch", "main")).strip() or "main"
         self.update_auto = bool(s.get("update_auto", True))
+        acc = s.get("access")
+        self.access = dict(acc) if isinstance(acc, dict) else {}  # {id, who{o,n,d,s}, ok(승인 시각), admin}
+        self.gate = hwp_access is not None and not self.access.get("ok")  # 승인 전이면 요청 화면만 보인다
+        self._gate_msg = ""
+        self._gate_busy = False
+        self._gate_poll = None
+        self._gate_dev = (self.access.get("who") or {}).get("d") or "노트북"
         self.upd = None  # 새 버전이 있으면 {'version','notes','manifest'}
         self._upd_box = {}
         self._upd_busy = False
@@ -343,7 +355,7 @@ class App(tk.Tk):
         self.build_ui()
         pos = s.get("pos")
         posstr = pos if isinstance(pos, str) and pos.startswith("+") else ""
-        if self.manual:
+        if self.manual and not self.gate:
             self.geometry("%dx%d%s" % (self.manual[0], self.manual[1], posstr))
         elif posstr:
             self.geometry(posstr)
@@ -353,6 +365,11 @@ class App(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self.on_close)
         if self.update_auto and self.update_repo:
             self.after(1500, lambda: self.start_update_check(silent=True))
+        if self.gate:
+            if (self.access.get("who") or {}).get("s") == "p":
+                self.gate_poll_start()
+        elif hwp_access is not None and not self.access.get("admin"):
+            self.after(2500, self.access_recheck)
         self.bind("<F5>", lambda e: self.refresh(notify=True))
         self.bind("<FocusIn>", self.on_focus)
         for v in (self.rows, self.cols):
@@ -408,6 +425,10 @@ class App(tk.Tk):
         self.build_top()
         if self.collapsed:
             return
+        if self.gate:
+            self.build_gate()
+            self.recolor_edges()
+            return
         self.build_list_area()
         self.build_status()
         self.refresh()
@@ -461,6 +482,8 @@ class App(tk.Tk):
         self.menu.add_separator()
         self.menu.add_command(label=f"표 삽입기 v{APP_VERSION}", state="disabled")
 
+        if self.gate:
+            return
         ctrl = tk.Frame(self.container, bg=T["bg"])
         ctrl.pack(fill="x", padx=self.px(10), pady=(self.px(5), self.px(5)))
         self.stepper(ctrl, "줄", self.rows, 2, 100).pack(side="left")
@@ -632,7 +655,7 @@ class App(tk.Tk):
             self.canvas.configure(height=h)
 
     def request_draw(self):
-        if self.collapsed:
+        if self.collapsed or self.gate:
             return
         if self._tick_job is None:
             self._last_t = time.perf_counter()
@@ -640,7 +663,7 @@ class App(tk.Tk):
 
     def tick(self):
         self._tick_job = None
-        if self.collapsed:
+        if self.collapsed or self.gate:
             return
         now = time.perf_counter()
         dt = min(now - self._last_t, 0.05)
@@ -1071,7 +1094,7 @@ class App(tk.Tk):
         pos = "+" + g.split("+", 1)[1] if "+" in g else ""
         save_settings({"theme": self.theme_name, "rows": r, "cols": c, "pos": pos, "expanded": sorted(self.expanded), "groups": self.group_over,
                        "order": {"top": self.order_top, "groups": self.order_group},
-                       "size": list(self.manual) if self.manual else None, "update_repo": self.update_repo, "update_branch": self.update_branch, "update_auto": self.update_auto})
+                       "size": list(self.manual) if self.manual else None, "access": self.access, "update_repo": self.update_repo, "update_branch": self.update_branch, "update_auto": self.update_auto})
 
     # ---- 미리보기 예약 ----
     def schedule_flyout(self, item):
@@ -1365,7 +1388,7 @@ class App(tk.Tk):
     def set_status(self, text, kind="info"):
         T = self.T
         self._status = (text, kind)
-        if self.collapsed:
+        if self.collapsed or self.gate:
             return
         color = {"info": T["faint"], "ok": T["ok"], "err": T["err"]}[kind]
         self.status_lbl.config(text=text, fg=T["text"] if kind != "info" else T["sub"])
@@ -1378,7 +1401,7 @@ class App(tk.Tk):
 
     # ---- 동작 ----
     def refresh(self, notify=False):
-        if self.collapsed:
+        if self.collapsed or self.gate:
             return
         self.items = scan_items(self.group_over)
         self._stamp = _stamp(TEMPLATE_DIR, FIXED_DIR)
@@ -1523,6 +1546,246 @@ class App(tk.Tk):
             self.set_status(f"표를 만들 수 없습니다: {e}", "err")
         except Exception as e:
             self.set_status(f"넣지 못했습니다: {e}", "err")
+
+    # ---- 접속 승인 ----
+    def acc_call(self, fn, ok, bad):
+        """서버 호출을 다른 줄기에서 하고 결과를 화면 줄기에서 받는다"""
+        box = {}
+
+        def work():
+            try:
+                box["r"] = ("ok", fn())
+            except Exception as e:
+                box["r"] = ("err", e)
+
+        threading.Thread(target=work, daemon=True).start()
+
+        def poll(n=0):
+            r = box.get("r")
+            if r is None:
+                if n < 110:
+                    self.after(200, lambda: poll(n + 1))
+                else:
+                    bad(None)
+                return
+            if r[0] == "ok":
+                ok(r[1])
+            else:
+                bad(r[1])
+
+        self.after(200, poll)
+
+    def gate_say(self, text):
+        self._gate_msg = text
+        try:
+            if self.g_msg.winfo_exists():
+                self.g_msg.config(text=text)
+        except Exception:
+            pass
+
+    def _gate_entry(self, parent, label, value=""):
+        T = self.T
+        row = tk.Frame(parent, bg=T["bg"])
+        row.pack(fill="x", pady=(0, self.px(4)))
+        tk.Label(row, text=label, bg=T["bg"], fg=T["sub"], font=self.font(8, True), width=4, anchor="w").pack(side="left")
+        box = tk.Frame(row, bg=T["card"], highlightbackground=T["border"], highlightcolor=T["accent"], highlightthickness=1)
+        box.pack(side="left", fill="x", expand=True)
+        ent = tk.Entry(box, relief="flat", bg=T["card"], fg=T["text"], insertbackground=T["text"], font=self.font(9), highlightthickness=0)
+        ent.pack(fill="x", padx=self.px(5), ipady=self.px(2))
+        ent.insert(0, value or "")
+        ent.bind("<Button-1>", lambda e: ent.focus_force())  # 제목줄이 없는 창에서도 글자를 칠 수 있게
+        return ent
+
+    def build_gate(self):
+        T = self.T
+        who = self.access.get("who") or {}
+        f = tk.Frame(self.container, bg=T["bg"])
+        f.pack(fill="both", expand=True, padx=self.px(12), pady=(self.px(8), self.px(8)))
+        tk.Label(f, text="사용 승인이 필요합니다", bg=T["bg"], fg=T["text"], font=self.font(10, True), anchor="w").pack(fill="x")
+        tk.Label(f, text="소속과 이름을 적고 요청하면 관리자(이재욱)가 승인합니다.", bg=T["bg"], fg=T["sub"], font=self.font(8),
+                 anchor="w", justify="left", wraplength=self.px(206)).pack(fill="x", pady=(self.px(2), self.px(8)))
+        self.g_org = self._gate_entry(f, "소속", who.get("o", ""))
+        self.g_name = self._gate_entry(f, "이름", who.get("n", ""))
+        row = tk.Frame(f, bg=T["bg"])
+        row.pack(fill="x", pady=(self.px(2), self.px(8)))
+        tk.Label(row, text="기기", bg=T["bg"], fg=T["sub"], font=self.font(8, True), width=4, anchor="w").pack(side="left")
+        self.g_dev = {}
+        for d in hwp_access.DEVICES:
+            lb = tk.Label(row, text=d, font=self.font(8), cursor="hand2", padx=self.px(8), pady=self.px(1))
+            lb.pack(side="left", padx=(0, self.px(3)))
+            lb.bind("<Button-1>", lambda e, d=d: self.gate_pick_dev(d))
+            self.g_dev[d] = lb
+        self.gate_pick_dev(self._gate_dev)
+        btn = tk.Label(f, text="승인 요청", bg=T["accent"], fg=T["on_accent"], font=self.font(9, True), cursor="hand2", pady=self.px(4))
+        btn.pack(fill="x")
+        btn.bind("<Button-1>", lambda e: self.gate_request())
+        self.g_msg = tk.Label(f, text=self._gate_msg, bg=T["bg"], fg=T["text"], font=self.font(8), anchor="w", justify="left", wraplength=self.px(206))
+        self.g_msg.pack(fill="x", pady=(self.px(6), 0))
+        adm = tk.Label(f, text="관리자 ▸", bg=T["bg"], fg=T["faint"], font=self.font(8), cursor="hand2", anchor="w")
+        adm.pack(fill="x", pady=(self.px(6), 0))
+        af = tk.Frame(f, bg=T["bg"])
+        box = tk.Frame(af, bg=T["card"], highlightbackground=T["border"], highlightcolor=T["accent"], highlightthickness=1)
+        box.pack(side="left", fill="x", expand=True)
+        self.g_key = tk.Entry(box, show="•", relief="flat", bg=T["card"], fg=T["text"], insertbackground=T["text"], font=self.font(9), highlightthickness=0)
+        self.g_key.pack(fill="x", padx=self.px(5), ipady=self.px(2))
+        self.g_key.bind("<Button-1>", lambda e: self.g_key.focus_force())
+        self.g_key.bind("<Return>", lambda e: self.gate_admin())
+        ok = tk.Label(af, text="열기", bg=T["field"], fg=T["text"], font=self.font(8, True), cursor="hand2", padx=self.px(8))
+        ok.pack(side="left", fill="y", padx=(self.px(4), 0))
+        ok.bind("<Button-1>", lambda e: self.gate_admin())
+        state = {"open": False}
+
+        def toggle(e=None):
+            state["open"] = not state["open"]
+            if state["open"]:
+                af.pack(fill="x", pady=(self.px(3), 0))
+                adm.config(text="관리자 ▾")
+                self.g_key.focus_force()
+            else:
+                af.pack_forget()
+                adm.config(text="관리자 ▸")
+
+        adm.bind("<Button-1>", toggle)
+        for ent in (self.g_org, self.g_name):
+            ent.bind("<Return>", lambda e: self.gate_request())
+
+    def gate_pick_dev(self, d):
+        T = self.T
+        self._gate_dev = d
+        for k, lb in self.g_dev.items():
+            on = k == d
+            lb.config(bg=T["accent_soft"] if on else T["field"], fg=T["accent"] if on else T["sub"])
+
+    def gate_request(self):
+        if self._gate_busy:
+            return
+        o, n = self.g_org.get().strip(), self.g_name.get().strip()
+        if not o or not n:
+            return self.gate_say("소속과 이름을 모두 적어 주세요")
+        if not self.access.get("id"):
+            self.access["id"] = hwp_access.new_id()
+        dev = self._gate_dev
+        self.access["who"] = {"o": o, "n": n, "d": dev, "s": "?"}
+        self._gate_busy = True
+        self.gate_say("요청을 보내는 중…")
+        aid = self.access["id"]
+        self.acc_call(lambda: hwp_access.request(aid, o, n, dev), self._gate_req_done, self._gate_fail)
+
+    def _gate_req_done(self, d):
+        self._gate_busy = False
+        if d.get("e"):
+            return self.gate_say("요청이 가득 찼습니다. 관리자에게 문의하세요" if d.get("e") == "full" else "요청하지 못했습니다. 잠시 뒤 다시 눌러 주세요")
+        st = d.get("s")
+        self.access["who"]["s"] = st
+        self.save_now()
+        self.gate_result(st)
+
+    def _gate_fail(self, e):
+        self._gate_busy = False
+        self.gate_say("서버에 연결하지 못했습니다. 회사 보안 프로그램이 script.google.com 을 막았을 수 있습니다. "
+                      "다른 인터넷(휴대폰 핫스팟)으로 해 보시거나 관리자에게 문의하세요.")
+
+    def gate_result(self, st):
+        if st == "ok":
+            return self.gate_open()
+        self.gate_poll_stop() if st in ("no", "none") else None
+        if st == "no":
+            return self.gate_say("승인이 거절되었습니다. 관리자(이재욱)에게 문의해 주세요")
+        if st == "none":
+            return self.gate_say("요청 기록이 없습니다. 다시 요청해 주세요")
+        self.gate_say("승인 대기 중입니다. 관리자가 승인하면 자동으로 열립니다. 승인이 되지 않으면 관리자(이재욱)에게 문의해 주세요.")
+        self.gate_poll_start()
+
+    def gate_poll_start(self):
+        if self._gate_poll:
+            return
+        busy = {"v": False}
+
+        def done(d):
+            busy["v"] = False
+            if not self.gate:
+                return
+            st = d.get("s")
+            if st == "ok":
+                self.gate_open()
+            elif st == "no":
+                self.gate_poll_stop()
+                self.gate_say("승인이 거절되었습니다. 관리자(이재욱)에게 문의해 주세요")
+
+        def tick():
+            self._gate_poll = None
+            if not self.gate:
+                return
+            if not busy["v"] and self.access.get("id"):
+                busy["v"] = True
+                aid = self.access["id"]
+                self.acc_call(lambda: hwp_access.status(aid), done, lambda e: busy.update(v=False))
+            self._gate_poll = self.after(4000, tick)
+
+        self._gate_poll = self.after(4000, tick)
+
+    def gate_poll_stop(self):
+        if self._gate_poll:
+            try:
+                self.after_cancel(self._gate_poll)
+            except Exception:
+                pass
+            self._gate_poll = None
+
+    def gate_admin(self):
+        k = self.g_key.get().strip()
+        if not k or self._gate_busy:
+            return
+        self._gate_busy = True
+        self.gate_say("확인 중…")
+        self.acc_call(lambda: hwp_access.check_admin(k), self._gate_admin_done, self._gate_fail)
+
+    def _gate_admin_done(self, ok):
+        self._gate_busy = False
+        if not ok:
+            return self.gate_say("관리자 키가 맞지 않습니다")
+        self.access["admin"] = int(time.time())  # 키 자체는 저장하지 않는다
+        self.gate_open()
+
+    def gate_open(self):
+        self.access["ok"] = int(time.time())
+        self.gate = False
+        self.gate_poll_stop()
+        self._gate_msg = ""
+        self.save_now()
+        self.build_ui()
+        if self.manual:
+            self.geometry("%dx%d" % self.manual)
+        else:
+            self.geometry("")
+        self.set_status("승인되었습니다", "ok")
+        if hwp_access is not None and not self.access.get("admin"):
+            self.after(30 * 60 * 1000, self.access_recheck)
+
+    def access_recheck(self):
+        """켜 둔 동안 30분마다 승인이 취소되지 않았는지 본다(연결이 안 되면 그냥 계속 쓴다)"""
+        if hwp_access is None or self.access.get("admin"):
+            return
+        if not self.gate and self.access.get("id"):
+            aid = self.access["id"]
+
+            def done(d):
+                st = d.get("s")
+                if st == "ok":
+                    self.access["ok"] = int(time.time())
+                    self.save_now()
+                elif st in ("no", "none"):
+                    self.access["ok"] = None
+                    self.gate = True
+                    self.collapsed = False
+                    self._gate_msg = "이 기기의 접속이 차단되었습니다. 관리자에게 문의하세요" if st == "no" else "다시 승인을 요청해 주세요"
+                    self.save_now()
+                    self.hide_flyout()
+                    self.geometry("")
+                    self.build_ui()
+
+            self.acc_call(lambda: hwp_access.status(aid), done, lambda e: None)
+        self.after(30 * 60 * 1000, self.access_recheck)
 
     # ---- 자동 업데이트 ----
     def set_repo(self):

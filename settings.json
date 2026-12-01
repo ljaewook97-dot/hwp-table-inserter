@@ -1,0 +1,45 @@
+{
+ "theme": "sky",
+ "rows": 4,
+ "cols": 3,
+ "pos": "+0+0",
+ "expanded": [],
+ "groups": {
+  "T:노잼 보고서st.hwpx": "기본",
+  "T:법령.hwpx": "기본"
+ },
+ "order": {
+  "top": [
+   "g:제목",
+   "g:기본",
+   "g:첨부"
+  ],
+  "groups": {
+   "제목": [
+    "F:제목(빨강).hwpx",
+    "F:제목(빨파).hwpx",
+    "F:제목(파랑).hwpx",
+    "F:제목(하늘).hwpx"
+   ],
+   "기본": [
+    "T:기본 표(연회색).hwpx",
+    "T:기본 표(하늘).hwpx",
+    "T:노잼 보고서st.hwpx",
+    "T:법령.hwpx"
+   ],
+   "첨부": [
+    "F:첨부 바탕(연두).hwpx",
+    "F:첨부 제목(남색).hwpx",
+    "F:첨부 제목(하늘).hwpx",
+    "F:첨부 제목(흑백).hwpx"
+   ]
+  }
+ },
+ "size": [
+  196,
+  459
+ ],
+ "update_repo": "ljaewook97-dot/hwp-table-inserter",
+ "update_branch": "main",
+ "update_auto": true
+}

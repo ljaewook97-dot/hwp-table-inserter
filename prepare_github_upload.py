@@ -9,7 +9,7 @@ import sys
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(BASE, "github_upload")
-CODE = ["hwp_table_inserter.py", "hwp_table_builder.py", "hwp_updater.py"]
+CODE = ["hwp_table_inserter.py", "hwp_table_builder.py", "hwp_updater.py", "hwp_access.py"]
 EXTRA = ["run_inserter.bat", "build_exe.bat", "prepare_github_upload.py", "prepare_github_upload.bat"]  # 올리되 자동 교체 목록에는 안 넣음
 
 

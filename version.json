@@ -1,10 +1,11 @@
 {
- "version": "1.3",
- "notes": "",
+ "version": "1.4",
+ "notes": "접속 승인, 창 접기·크기 조절, 테마 10종, 얇은 제목줄",
  "files": [
   "hwp_table_inserter.py",
   "hwp_table_builder.py",
-  "hwp_updater.py"
+  "hwp_updater.py",
+  "hwp_access.py"
  ],
  "templates": [
   "기본 표(연회색).hwpx",
