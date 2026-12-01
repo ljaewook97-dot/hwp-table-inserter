@@ -1,6 +1,6 @@
 {
- "version": "1.4",
- "notes": "접속 승인, 창 접기·크기 조절, 테마 10종, 얇은 제목줄",
+ "version": "1.5",
+ "notes": "새로 받은 사람도 업데이트 저장소 입력 없이 자동 업데이트 연결 (접속 승인·창 접기·테마 10종 포함)",
  "files": [
   "hwp_table_inserter.py",
   "hwp_table_builder.py",

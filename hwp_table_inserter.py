@@ -1,4 +1,4 @@
-# 한글 표 삽입기 v1.4
+# 한글 표 삽입기 v1.5
 #
 # 한 목록에 모든 표가 나옵니다. 항목을 누르면 열려 있는 한글의 커서 위치에 표가 들어갑니다.
 #   - templates 폴더의 디자인 견본(.hwpx) : 위쪽 [줄]·[칸]에 정한 크기로 만들어 넣습니다.
@@ -39,7 +39,8 @@ try:  # 자동 업데이트 모듈(없어도 프로그램은 그대로 돌아간
 except Exception:
     hwp_updater = None
 
-APP_VERSION = "1.4"
+APP_VERSION = "1.5"
+DEFAULT_UPDATE_REPO = "ljaewook97-dot/hwp-table-inserter"  # 새로 받은 사람도 따로 입력하지 않아도 자동 업데이트가 연결된다
 # exe로 묶어 실행할 때는 exe가 있는 폴더를, 그냥 실행할 때는 이 파일이 있는 폴더를 기준으로 삼는다
 if getattr(sys, "frozen", False):
     BASE_DIR = os.path.dirname(os.path.abspath(sys.executable))
@@ -338,7 +339,7 @@ class App(tk.Tk):
         self._fly_img = None
         self._status = ("클릭 삽입 · 끌어 이동 · 우클릭 그룹", "info")
         self.container = None
-        self.update_repo = str(s.get("update_repo", "")).strip()  # 'GitHub계정/저장소'
+        self.update_repo = str(s.get("update_repo", DEFAULT_UPDATE_REPO)).strip()  # 'GitHub계정/저장소'
         self.update_branch = str(s.get("update_branch", "main")).strip() or "main"
         self.update_auto = bool(s.get("update_auto", True))
         acc = s.get("access")
