@@ -1,4 +1,4 @@
-# 한글 표 삽입기 v1.6
+# 한글 표 삽입기 v1.8
 #
 # 한 목록에 모든 표가 나옵니다. 항목을 누르면 열려 있는 한글의 커서 위치에 표가 들어갑니다.
 #   - templates 폴더의 디자인 견본(.hwpx) : 위쪽 [줄]·[칸]에 정한 크기로 만들어 넣습니다.
@@ -39,7 +39,7 @@ try:  # 자동 업데이트 모듈(없어도 프로그램은 그대로 돌아간
 except Exception:
     hwp_updater = None
 
-APP_VERSION = "1.6"
+APP_VERSION = "1.8"
 DEFAULT_UPDATE_REPO = "ljaewook97-dot/hwp-table-inserter"  # 새로 받은 사람도 따로 입력하지 않아도 자동 업데이트가 연결된다
 # exe로 묶어 실행할 때는 exe가 있는 폴더를, 그냥 실행할 때는 이 파일이 있는 폴더를 기준으로 삼는다
 if getattr(sys, "frozen", False):
@@ -213,6 +213,16 @@ def _is_parametric(path):
     return why
 
 
+NUMBERED_GROUP = "관리계획조서"  # templates 폴더에서 이름이 숫자로 시작하는 표(1~, 2~ …)는 모두 이 그룹으로
+
+
+def _nkey(name):
+    """사람이 읽는 순서(1, 2, 10)로 정렬하기 위한 키: 숫자 덩어리는 숫자로 비교"""
+    import re
+
+    return [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in re.split(r"(\d+)", name.casefold().strip()) if x != ""]
+
+
 def _auto_group(name):
     """폴더에 넣지 않은 파일의 이름 앞부분(첫 '-', '(' , 공백 앞)을 그룹 이름으로 쓴다"""
     import re
@@ -223,7 +233,7 @@ def _auto_group(name):
 def scan_items(overrides=None):
     """[{'name','path','kind','group','key'}]
     kind: 'make'(줄·칸을 정해 만듦) / 'fixed'(그대로 넣음)
-    group: 사용자가 직접 지정한 그룹(overrides) > 하위 폴더 이름 > 이름 앞부분이 같은 항목(2개 이상) 자동 묶음 > None"""
+    group: 사용자가 직접 지정한 그룹(overrides) > 하위 폴더 이름 > 견본 폴더의 숫자로 시작하는 이름(관리계획조서) > 이름 앞부분이 같은 항목(2개 이상) 자동 묶음 > None"""
     overrides = overrides or {}
     os.makedirs(TEMPLATE_DIR, exist_ok=True)
     os.makedirs(FIXED_DIR, exist_ok=True)
@@ -243,8 +253,13 @@ def scan_items(overrides=None):
                 items.append({"name": name, "path": full, "kind": kind, "why": why if is_template else None,
                               "group": group, "key": tag + ":" + "/".join(parts), "manual": False})
     prefix_count = {}
+    import re
+
+    def numbered(it):  # 견본(templates) 폴더 바로 아래, 이름이 숫자로 시작하는 파일
+        return it["key"].startswith("T:") and it["group"] is None and re.match(r"\s*\d", it["name"]) is not None
+
     for it in items:
-        if it["group"] is None and it["key"] not in overrides:
+        if it["group"] is None and it["key"] not in overrides and not numbered(it):
             g = _auto_group(it["name"])
             prefix_count[g] = prefix_count.get(g, 0) + 1
     for it in items:
@@ -252,9 +267,12 @@ def scan_items(overrides=None):
             it["group"] = overrides[it["key"]] or None
             it["manual"] = True
         elif it["group"] is None:
+            if numbered(it):
+                it["group"] = NUMBERED_GROUP  # 관리계획 조서: 1~ 로 시작하는 것은 몇 개든 자동으로 이 그룹에
+                continue
             g = _auto_group(it["name"])
             it["group"] = g if prefix_count.get(g, 0) >= 2 else None
-    items.sort(key=lambda it: it["name"].casefold())
+    items.sort(key=lambda it: _nkey(it["name"]))
     return items
 
 
@@ -352,6 +370,9 @@ class App(tk.Tk):
         self.dense = bool(s.get("dense", True))  # 촘촘한 줄 높이(기본)
         self.one_open = bool(s.get("one_open", True))  # 그룹은 한 번에 하나만 펼침(기본)
         self.ROW_H = self.GROUP_H = 22 if self.dense else 28
+        ds = s.get("docs_seen")
+        self.docs_seen = set(ds) if isinstance(ds, list) else None  # 이미 받아 본 양식(내가 지운 것을 다시 받지 않으려고)
+        self.upd_docs = None  # 새 양식이 있으면 {'keys':[...], 'manifest':{...}}
         self.upd = None  # 새 버전이 있으면 {'version','notes','manifest'}
         self._upd_box = {}
         self._upd_busy = False
@@ -462,10 +483,11 @@ class App(tk.Tk):
         tbtn("▁" if not self.collapsed else "▢", lambda e: self.toggle_collapse(), T["accent"])
         tbtn("≡", self.open_menu, T["accent"])
         tbtn("◐", lambda e: self.next_theme(), T["accent"])
-        if self.upd:
-            lb = tk.Label(title, text="새 버전 %s ▸" % self.upd["version"], bg=T["group"], fg=T["accent"], font=self.font(8, True), cursor="hand2")
+        if self.upd or self.upd_docs:
+            txt = ("새 버전 %s ▸" % self.upd["version"]) if self.upd else ("새 양식 %d개 ▸" % len(self.upd_docs["keys"]))
+            lb = tk.Label(title, text=txt, bg=T["group"], fg=T["accent"], font=self.font(8, True), cursor="hand2")
             lb.pack(side="right", padx=(0, self.px(4)))
-            lb.bind("<Button-1>", lambda e: self.do_update())
+            lb.bind("<Button-1>", lambda e: self.do_update() if self.upd else self.do_docs())
 
         self.menu = tk.Menu(self, tearoff=0, font=self.font(9))
         self.menu.add_command(label="새로고침  (F5)", command=lambda: self.refresh(notify=True))
@@ -483,6 +505,8 @@ class App(tk.Tk):
         self.menu.add_separator()
         if self.upd:
             self.menu.add_command(label="v%s 로 업데이트" % self.upd["version"], command=self.do_update)
+        elif self.upd_docs:
+            self.menu.add_command(label="새 양식 %d개 받기" % len(self.upd_docs["keys"]), command=self.do_docs)
         self.menu.add_command(label="업데이트 확인", command=lambda: self.start_update_check(silent=False))
         self.menu.add_command(label="업데이트 저장소 설정…", command=self.set_repo)
         self.menu.add_separator()
@@ -621,13 +645,13 @@ class App(tk.Tk):
 
         def ent_key(e):
             eid = ("i:" + e["it"]["key"]) if e["t"] == "item" else ("g:" + e["name"])
-            return (0, pos[eid], "") if eid in pos else (1, 0, e["name"].casefold())
+            return (0, pos[eid], "") if eid in pos else (1, 0, _nkey(e["name"]))
 
         ents.sort(key=ent_key)
         for e in ents:
             if e["t"] == "group":
                 gp = {k: i for i, k in enumerate(self.order_group.get(e["name"], []))}
-                e["items"].sort(key=lambda it: (0, gp[it["key"]], "") if it["key"] in gp else (1, 0, it["name"].casefold()))
+                e["items"].sort(key=lambda it: (0, gp[it["key"]], "") if it["key"] in gp else (1, 0, _nkey(it["name"])))
         self.entries = ents
         names = {e["name"] for e in ents if e["t"] == "group"}
         for g in names:
@@ -1113,7 +1137,7 @@ class App(tk.Tk):
         pos = "+" + g.split("+", 1)[1] if "+" in g else ""
         save_settings({"theme": self.theme_name, "rows": r, "cols": c, "pos": pos, "expanded": sorted(self.expanded), "groups": self.group_over,
                        "order": {"top": self.order_top, "groups": self.order_group},
-                       "size": list(self.manual) if self.manual else None, "access": self.access, "dense": self.dense, "one_open": self.one_open, "update_repo": self.update_repo, "update_branch": self.update_branch, "update_auto": self.update_auto})
+                       "size": list(self.manual) if self.manual else None, "access": self.access, "docs_seen": sorted(self.docs_seen) if self.docs_seen is not None else None, "dense": self.dense, "one_open": self.one_open, "update_repo": self.update_repo, "update_branch": self.update_branch, "update_auto": self.update_auto})
 
     # ---- 미리보기 예약 ----
     def schedule_flyout(self, item):
@@ -1877,12 +1901,22 @@ class App(tk.Tk):
             if not silent:
                 self.set_status("확인하지 못했습니다: " + res["error"][:60], "err")
             return
+        newdocs = hwp_updater.missing_docs(BASE_DIR, res["manifest"], self.docs_seen)
         if res["newer"]:
             self.upd = {"version": res["version"], "notes": res["notes"], "manifest": res["manifest"]}
+            self.upd_docs = None
             self.build_ui()  # 제목줄에 '새 버전' 표시
             self.set_status("새 버전 %s 이 있습니다" % res["version"], "ok")
-        elif not silent:
-            self.set_status("최신 버전입니다 (v%s)" % APP_VERSION, "ok")
+        elif newdocs:  # 프로그램은 같아도 새 표 양식이 올라왔으면 따로 알린다
+            self.upd_docs = {"keys": newdocs, "manifest": res["manifest"]}
+            self.build_ui()
+            self.set_status("새 양식 %d개가 있습니다" % len(newdocs), "ok")
+        else:
+            if self.docs_seen is None:  # 처음 확인: 지금 있는 양식은 '받아 본 것'으로 기록
+                self.docs_seen = set(hwp_updater.doc_keys(res["manifest"]))
+                self.save_now()
+            if not silent:
+                self.set_status("최신 버전입니다 (v%s)" % APP_VERSION, "ok")
 
     def do_update(self):
         from tkinter import messagebox
@@ -1904,8 +1938,32 @@ class App(tk.Tk):
         if not res["ok"]:
             self.set_status("업데이트 실패: " + res["error"][:60], "err")
             return
+        self.docs_seen = set(hwp_updater.doc_keys(self.upd["manifest"]))
         self.save_now()
         self.restart()
+
+    def do_docs(self):
+        from tkinter import messagebox
+
+        if not self.upd_docs or hwp_updater is None:
+            return
+        keys = self.upd_docs["keys"]
+        names = [k.split("/", 1)[1].rsplit(".", 1)[0] for k in keys]
+        shown = "\n".join("· " + n for n in names[:8]) + ("\n… 외 %d개" % (len(names) - 8) if len(names) > 8 else "")
+        if not messagebox.askyesno("새 양식", "새 표 양식 %d개를 추가합니다.\n\n%s\n\n(프로그램은 다시 시작하지 않습니다)" % (len(keys), shown), parent=self):
+            return
+        self.set_status("양식을 받는 중…", "info")
+        self.update_idletasks()
+        res = hwp_updater.apply_docs(BASE_DIR, self.update_repo, self.update_branch, self.upd_docs["manifest"], keys)
+        self.docs_seen = set(hwp_updater.doc_keys(self.upd_docs["manifest"]))
+        self.upd_docs = None
+        self.save_now()
+        self.build_ui()
+        self.refresh()
+        if res["warn"]:
+            self.set_status("%d개 추가, 못 받은 것 %d개" % (len(res["added"]), len(res["warn"])), "err")
+        else:
+            self.set_status("양식 %d개를 추가했습니다" % len(res["added"]), "ok")
 
     def restart(self):
         exe = sys.executable

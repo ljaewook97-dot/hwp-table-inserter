@@ -1,26 +1,26 @@
 {
- "version": "1.6",
- "notes": "그룹이 많아도 자리를 덜 차지하도록: 촘촘한 줄, 그룹은 하나씩만 펼치기, 스크롤 막대",
- "files": [
-  "hwp_table_inserter.py",
-  "hwp_table_builder.py",
-  "hwp_updater.py",
-  "hwp_access.py"
- ],
- "templates": [
-  "기본 표(연회색).hwpx",
-  "기본 표(하늘).hwpx",
-  "노잼 보고서st.hwpx",
-  "법령.hwpx"
- ],
- "fixed": [
-  "제목(빨강).hwpx",
-  "제목(빨파).hwpx",
-  "제목(파랑).hwpx",
-  "제목(하늘).hwpx",
-  "첨부 바탕(연두).hwpx",
-  "첨부 제목(남색).hwpx",
-  "첨부 제목(하늘).hwpx",
-  "첨부 제목(흑백).hwpx"
- ]
+  "version": "1.8",
+  "notes": "관리계획조서: 숫자로 시작하는 표는 자동으로 \"관리계획조서\" 그룹에 (1,2,10 순서 정렬)",
+  "files": [
+    "hwp_table_inserter.py",
+    "hwp_table_builder.py",
+    "hwp_updater.py",
+    "hwp_access.py"
+  ],
+  "templates": [
+    "기본 표(연회색).hwpx",
+    "기본 표(하늘).hwpx",
+    "노잼 보고서st.hwpx",
+    "법령.hwpx"
+  ],
+  "fixed": [
+    "제목(빨강).hwpx",
+    "제목(빨파).hwpx",
+    "제목(파랑).hwpx",
+    "제목(하늘).hwpx",
+    "첨부 바탕(연두).hwpx",
+    "첨부 제목(남색).hwpx",
+    "첨부 제목(하늘).hwpx",
+    "첨부 제목(흑백).hwpx"
+  ]
 }

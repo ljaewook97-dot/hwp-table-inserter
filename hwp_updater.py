@@ -90,6 +90,52 @@ def check(repo, branch, local_version):
         return {"ok": False, "error": "%s: %s" % (type(e).__name__, e)}
 
 
+def doc_keys(manifest):
+    """version.json 에 적힌 모든 양식을 'templates/이름' 'fixed/이름' 꼴로 돌려준다(이름이 안전한 것만)"""
+    out = []
+    for key in ("templates", "fixed"):
+        for f in manifest.get(key, []):
+            rel = safe_rel(f, DOC_EXT, 3)
+            if rel is not None:
+                out.append(key + "/" + rel)
+    return out
+
+
+def missing_docs(base_dir, manifest, seen):
+    """내 PC에 없고, 이미 한 번 받았다가 내가 지운 것도 아닌 양식 목록(새로 올라온 양식)"""
+    seen = set(seen or [])
+    out = []
+    for k in doc_keys(manifest):
+        if k in seen:
+            continue
+        if not os.path.exists(os.path.join(base_dir, *k.split("/"))):
+            out.append(k)
+    return out
+
+
+def fetch_docs(base_dir, repo, branch, keys, res):
+    """양식 파일을 내려받는다(이미 있는 파일은 덮어쓰지 않는다). 실패해도 나머지는 계속"""
+    for k in keys:
+        dst = os.path.join(base_dir, *k.split("/"))
+        if os.path.exists(dst):
+            continue
+        try:
+            data = fetch(raw_url(repo, branch, k))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(dst, "wb") as fh:
+                fh.write(data)
+            res["added"].append(k)
+        except Exception as e:
+            res["warn"].append("양식 받기 실패: %s (%s)" % (k, type(e).__name__))
+
+
+def apply_docs(base_dir, repo, branch, manifest, keys):
+    """양식만 추가한다(프로그램은 그대로). 돌려주는 값은 apply 와 같은 꼴"""
+    res = {"ok": True, "updated": [], "added": [], "warn": [], "error": ""}
+    fetch_docs(base_dir, normalize_repo(repo), branch, keys, res)
+    return res
+
+
 def apply(base_dir, repo, branch, manifest, local_version):
     """내려받아 바꾼다. 돌려주는 값: {'ok':bool, 'updated':[...], 'added':[...], 'warn':[...], 'error':str}"""
     repo = normalize_repo(repo)
@@ -131,21 +177,9 @@ def apply(base_dir, repo, branch, manifest, local_version):
         # 3) 표 양식: 없는 것만 추가(실패해도 업데이트 자체는 성공)
         for key in ("templates", "fixed"):
             for f in manifest.get(key, []):
-                rel = safe_rel(f, DOC_EXT, 3)
-                if rel is None:
+                if safe_rel(f, DOC_EXT, 3) is None:
                     res["warn"].append("건너뜀(이름 이상): %s" % f)
-                    continue
-                dst = os.path.join(base_dir, key, *rel.split("/"))
-                if os.path.exists(dst):
-                    continue
-                try:
-                    data = fetch(raw_url(repo, branch, key + "/" + rel))
-                    os.makedirs(os.path.dirname(dst), exist_ok=True)
-                    with open(dst, "wb") as fh:
-                        fh.write(data)
-                    res["added"].append(key + "/" + rel)
-                except Exception as e:
-                    res["warn"].append("양식 받기 실패: %s (%s)" % (rel, type(e).__name__))
+        fetch_docs(base_dir, repo, branch, doc_keys(manifest), res)
         res["ok"] = True
         return res
     except Exception as e:
