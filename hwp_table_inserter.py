@@ -1,4 +1,4 @@
-# 한글 표 삽입기 v1.5
+# 한글 표 삽입기 v1.6
 #
 # 한 목록에 모든 표가 나옵니다. 항목을 누르면 열려 있는 한글의 커서 위치에 표가 들어갑니다.
 #   - templates 폴더의 디자인 견본(.hwpx) : 위쪽 [줄]·[칸]에 정한 크기로 만들어 넣습니다.
@@ -39,7 +39,7 @@ try:  # 자동 업데이트 모듈(없어도 프로그램은 그대로 돌아간
 except Exception:
     hwp_updater = None
 
-APP_VERSION = "1.5"
+APP_VERSION = "1.6"
 DEFAULT_UPDATE_REPO = "ljaewook97-dot/hwp-table-inserter"  # 새로 받은 사람도 따로 입력하지 않아도 자동 업데이트가 연결된다
 # exe로 묶어 실행할 때는 exe가 있는 폴더를, 그냥 실행할 때는 이 파일이 있는 폴더를 기준으로 삼는다
 if getattr(sys, "frozen", False):
@@ -349,6 +349,9 @@ class App(tk.Tk):
         self._gate_busy = False
         self._gate_poll = None
         self._gate_dev = (self.access.get("who") or {}).get("d") or "노트북"
+        self.dense = bool(s.get("dense", True))  # 촘촘한 줄 높이(기본)
+        self.one_open = bool(s.get("one_open", True))  # 그룹은 한 번에 하나만 펼침(기본)
+        self.ROW_H = self.GROUP_H = 22 if self.dense else 28
         self.upd = None  # 새 버전이 있으면 {'version','notes','manifest'}
         self._upd_box = {}
         self._upd_busy = False
@@ -474,6 +477,8 @@ class App(tk.Tk):
         for key, label in THEME_NAMES:
             tm.add_command(label=("● " if key == self.theme_name else "    ") + label, command=lambda k=key: self.set_theme(k))
         self.menu.add_cascade(label="테마", menu=tm)
+        self.menu.add_command(label=("✓ " if self.one_open else "    ") + "그룹은 하나씩만 펼치기", command=self.toggle_one_open)
+        self.menu.add_command(label=("✓ " if self.dense else "    ") + "촘촘하게 보기", command=self.toggle_dense)
         self.menu.add_command(label="창 크기 자동으로", command=self.reset_size)
         self.menu.add_separator()
         if self.upd:
@@ -644,7 +649,15 @@ class App(tk.Tk):
         return h
 
     def max_list_h(self):
-        return min(self.px(360), max(self.winfo_screenheight() - self.px(260), self.px(200)))
+        return min(self.px(260), max(self.winfo_screenheight() - self.px(260), self.px(200)))
+
+    def open_group(self, g):
+        """그룹을 펼친다. '한 번에 하나만' 이면 다른 그룹은 접는다"""
+        if self.one_open:
+            for o in list(self.expanded):
+                if o != g:
+                    self.expanded.discard(o)
+        self.expanded.add(g)
 
     def fit_height(self, use_target):
         if self.manual:  # 직접 정한 크기면 자동으로 바꾸지 않는다
@@ -755,6 +768,11 @@ class App(tk.Tk):
                 y = bottom
         self.slots.append({"y": y, "kind": "top", "idx": len(self.entries)})
         cv.create_rectangle(0, top, W - 1, y, outline=T["border"])
+        total = self.total_height(False) + 2
+        if total > self.cv_h + 1:  # 목록이 창보다 길면 오른쪽에 가는 막대로 위치를 보여 준다
+            th = max(self.px(16), int(self.cv_h * self.cv_h / total))
+            ty = int((self.cv_h - th) * (self.scroll / max(1, total - self.cv_h)))
+            cv.create_rectangle(W - self.px(4), ty + 1, W - 1, ty + th, fill=T["faint"], outline="")
         self.draw_drop_mark(W)
 
     def draw_row(self, it, y, rh, W, indent, r, c, vis_h, draw_text=True):
@@ -851,7 +869,7 @@ class App(tk.Tk):
             if g in self.expanded:
                 self.expanded.discard(g)  # 접기: 움직임이 끝난 뒤 창 높이를 줄임
             else:
-                self.expanded.add(g)
+                self.open_group(g)
                 self.fit_height(True)  # 펼치기: 창 높이를 먼저 늘려 두고 내용을 부드럽게 펼침
             self.request_draw()
 
@@ -988,7 +1006,7 @@ class App(tk.Tk):
         if g in self.expanded:
             self.expanded.discard(g)
         else:
-            self.expanded.add(g)
+            self.open_group(g)
             self.fit_height(True)
         self.request_draw()
 
@@ -1023,7 +1041,7 @@ class App(tk.Tk):
             if kind == "into":
                 groups.setdefault(val, []).append(key)
                 self.group_over[key] = val
-                self.expanded.add(val)
+                self.open_group(val)
             elif val["kind"] == "top":
                 idx = val["idx"]
                 if old_top is not None and old_top < idx:
@@ -1073,7 +1091,7 @@ class App(tk.Tk):
         for it in items:
             self.group_over[it["key"]] = group
         if group:
-            self.expanded.add(group)
+            self.open_group(group)
         self.save_now()
         self.refresh()
 
@@ -1095,7 +1113,7 @@ class App(tk.Tk):
         pos = "+" + g.split("+", 1)[1] if "+" in g else ""
         save_settings({"theme": self.theme_name, "rows": r, "cols": c, "pos": pos, "expanded": sorted(self.expanded), "groups": self.group_over,
                        "order": {"top": self.order_top, "groups": self.order_group},
-                       "size": list(self.manual) if self.manual else None, "access": self.access, "update_repo": self.update_repo, "update_branch": self.update_branch, "update_auto": self.update_auto})
+                       "size": list(self.manual) if self.manual else None, "access": self.access, "dense": self.dense, "one_open": self.one_open, "update_repo": self.update_repo, "update_branch": self.update_branch, "update_auto": self.update_auto})
 
     # ---- 미리보기 예약 ----
     def schedule_flyout(self, item):
@@ -1432,6 +1450,22 @@ class App(tk.Tk):
             self._fly = None
         self.build_ui()
         self.save_now()
+
+    def toggle_one_open(self):
+        self.one_open = not self.one_open
+        if self.one_open and len(self.expanded) > 1:  # 켜는 순간 여럿이 펼쳐져 있으면 하나만 남김
+            keep = sorted(self.expanded)[0]
+            self.expanded = {keep}
+        self.save_now()
+        self.fit_height(True)
+        self.request_draw()
+
+    def toggle_dense(self):
+        self.dense = not self.dense
+        self.ROW_H = self.GROUP_H = 22 if self.dense else 28
+        self.save_now()
+        self.fit_height(True)
+        self.request_draw()
 
     def next_theme(self):
         keys = [k for k, _ in THEME_NAMES]

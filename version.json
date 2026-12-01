@@ -1,6 +1,6 @@
 {
- "version": "1.5",
- "notes": "새로 받은 사람도 업데이트 저장소 입력 없이 자동 업데이트 연결 (접속 승인·창 접기·테마 10종 포함)",
+ "version": "1.6",
+ "notes": "그룹이 많아도 자리를 덜 차지하도록: 촘촘한 줄, 그룹은 하나씩만 펼치기, 스크롤 막대",
  "files": [
   "hwp_table_inserter.py",
   "hwp_table_builder.py",
