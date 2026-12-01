@@ -1,0 +1,25 @@
+{
+ "version": "1.3",
+ "notes": "",
+ "files": [
+  "hwp_table_inserter.py",
+  "hwp_table_builder.py",
+  "hwp_updater.py"
+ ],
+ "templates": [
+  "기본 표(연회색).hwpx",
+  "기본 표(하늘).hwpx",
+  "노잼 보고서st.hwpx",
+  "법령.hwpx"
+ ],
+ "fixed": [
+  "제목(빨강).hwpx",
+  "제목(빨파).hwpx",
+  "제목(파랑).hwpx",
+  "제목(하늘).hwpx",
+  "첨부 바탕(연두).hwpx",
+  "첨부 제목(남색).hwpx",
+  "첨부 제목(하늘).hwpx",
+  "첨부 제목(흑백).hwpx"
+ ]
+}
