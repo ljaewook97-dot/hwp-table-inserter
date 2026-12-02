@@ -1,4 +1,4 @@
-# 한글 표 삽입기 v2.0
+# 한글 표 삽입기 v2.1
 #
 # 한 목록에 모든 표가 나옵니다. 항목을 누르면 열려 있는 한글의 커서 위치에 표가 들어갑니다.
 #   - templates 폴더의 디자인 견본(.hwpx) : 위쪽 [줄]·[칸]에 정한 크기로 만들어 넣습니다.
@@ -39,7 +39,7 @@ try:  # 자동 업데이트 모듈(없어도 프로그램은 그대로 돌아간
 except Exception:
     hwp_updater = None
 
-APP_VERSION = "2.0"
+APP_VERSION = "2.1"
 DEFAULT_UPDATE_REPO = "ljaewook97-dot/hwp-table-inserter"  # 새로 받은 사람도 따로 입력하지 않아도 자동 업데이트가 연결된다
 # exe로 묶어 실행할 때는 exe가 있는 폴더를, 그냥 실행할 때는 이 파일이 있는 폴더를 기준으로 삼는다
 if getattr(sys, "frozen", False):
@@ -1950,6 +1950,11 @@ class App(tk.Tk):
 
         def work():
             box["res"] = hwp_updater.check(repo, br, APP_VERSION)
+            try:  # 글꼴(Pretendard)이 없으면 조용히 받아 둔다 — 다음에 프로그램을 켤 때부터 적용
+                if box["res"].get("ok") and hasattr(hwp_updater, "fetch_fonts"):
+                    hwp_updater.fetch_fonts(BASE_DIR, repo, br, box["res"]["manifest"])
+            except Exception:
+                pass
 
         threading.Thread(target=work, daemon=True).start()
         self.after(300, lambda: self._poll_update(silent, 0))

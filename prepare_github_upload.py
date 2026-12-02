@@ -29,6 +29,15 @@ def docs(sub):
     return sorted(out)
 
 
+def font_files():
+    """글꼴(Pretendard) 파일: 이 폴더의 fonts, 없으면 한 단계 위(# God-Jaek)의 fonts 에서 찾는다"""
+    for d in (os.path.join(BASE, "fonts"), os.path.join(os.path.dirname(BASE), "fonts")):
+        names = [f for f in ("Pretendard-Regular.otf", "Pretendard-Bold.otf", "Pretendard-LICENSE.txt") if os.path.isfile(os.path.join(d, f))]
+        if names:
+            return d, names
+    return "", []
+
+
 def main():
     if os.path.isdir(OUT):
         shutil.rmtree(OUT)
@@ -48,9 +57,16 @@ def main():
             dst = os.path.join(OUT, sub, *n.split("/"))
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(os.path.join(BASE, sub, *n.split("/")), dst)
+    fdir, fnames = font_files()
+    if fnames:
+        os.makedirs(os.path.join(OUT, "fonts"))
+        for n in fnames:
+            shutil.copy2(os.path.join(fdir, n), os.path.join(OUT, "fonts", n))
+    else:
+        print("글꼴 파일을 찾지 못했습니다(fonts 폴더) — 글꼴은 올라가지 않습니다")
     with open(os.path.join(OUT, "version.json"), "w", encoding="utf-8") as fh:
-        json.dump({"version": ver, "notes": note, "files": CODE, "templates": tpl, "fixed": fix}, fh, ensure_ascii=False, indent=1)
-    print("\n버전 %s / 프로그램 파일 %d개 / 견본 %d개 / 고정 %d개" % (ver, len(CODE), len(tpl), len(fix)))
+        json.dump({"version": ver, "notes": note, "files": CODE, "templates": tpl, "fixed": fix, "fonts": fnames}, fh, ensure_ascii=False, indent=1)
+    print("\n버전 %s / 프로그램 파일 %d개 / 견본 %d개 / 고정 %d개 / 글꼴 %d개" % (ver, len(CODE), len(tpl), len(fix), len(fnames)))
     print("폴더:", OUT)
     print("이 폴더 안의 내용 전부를 GitHub 저장소에 올리세요(같은 이름은 덮어쓰기).")
     return 0

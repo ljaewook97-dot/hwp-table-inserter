@@ -8,7 +8,8 @@
 # version.json 예:
 # {"version": "1.1", "notes": "법령 표 개선",
 #  "files": ["hwp_table_inserter.py", "hwp_table_builder.py", "hwp_updater.py"],
-#  "templates": ["기본 표(연회색).hwpx"], "fixed": ["제목-1(빨강).hwpx"]}
+#  "templates": ["기본 표(연회색).hwpx"], "fixed": ["제목-1(빨강).hwpx"],
+#  "fonts": ["Pretendard-Regular.otf", "Pretendard-Bold.otf"]}   # 글꼴은 fonts 폴더에 없는 것만 받는다
 import json
 import os
 import re
@@ -20,6 +21,7 @@ import urllib.request
 TIMEOUT = 8
 CODE_EXT = (".py", ".pyw", ".bat")
 DOC_EXT = (".hwpx", ".hwp")
+FONT_EXT = (".otf", ".ttf", ".txt")
 
 
 def normalize_repo(text):
@@ -129,6 +131,40 @@ def fetch_docs(base_dir, repo, branch, keys, res):
             res["warn"].append("양식 받기 실패: %s (%s)" % (k, type(e).__name__))
 
 
+def missing_fonts(base_dir, manifest):
+    """version.json 의 fonts 목록 중 내 PC 의 fonts 폴더(프로그램 폴더 또는 한 단계 위)에 없는 글꼴 파일 이름들"""
+    out = []
+    for f in manifest.get("fonts", []):
+        rel = safe_rel(f, FONT_EXT, 1)
+        if rel is None:
+            continue
+        if not any(os.path.exists(os.path.join(d, "fonts", rel)) for d in (base_dir, os.path.dirname(base_dir))):
+            out.append(rel)
+    return out
+
+
+def fetch_fonts(base_dir, repo, branch, manifest, res=None):
+    """없는 글꼴 파일만 fonts 폴더에 받는다(있으면 덮어쓰지 않는다). 실패해도 프로그램은 그대로 쓴다. 받은 파일 이름 목록을 돌려준다"""
+    res = res if res is not None else {"added": [], "warn": []}
+    repo = normalize_repo(repo)
+    got = []
+    for rel in missing_fonts(base_dir, manifest):
+        try:
+            data = fetch(raw_url(repo, branch, "fonts/" + rel))
+            if len(data) < 1000:
+                raise ValueError("파일이 너무 작음")
+            dst = os.path.join(base_dir, "fonts", rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(dst + ".new", "wb") as fh:
+                fh.write(data)
+            os.replace(dst + ".new", dst)
+            res["added"].append("fonts/" + rel)
+            got.append(rel)
+        except Exception as e:
+            res["warn"].append("글꼴 받기 실패: %s (%s)" % (rel, type(e).__name__))
+    return got
+
+
 def apply_docs(base_dir, repo, branch, manifest, keys):
     """양식만 추가한다(프로그램은 그대로). 돌려주는 값은 apply 와 같은 꼴"""
     res = {"ok": True, "updated": [], "added": [], "warn": [], "error": ""}
@@ -180,6 +216,7 @@ def apply(base_dir, repo, branch, manifest, local_version):
                 if safe_rel(f, DOC_EXT, 3) is None:
                     res["warn"].append("건너뜀(이름 이상): %s" % f)
         fetch_docs(base_dir, repo, branch, doc_keys(manifest), res)
+        fetch_fonts(base_dir, repo, branch, manifest, res)      # 4) 글꼴: 없는 것만
         res["ok"] = True
         return res
     except Exception as e:

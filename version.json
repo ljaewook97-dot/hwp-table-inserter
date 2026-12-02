@@ -1,6 +1,6 @@
 {
- "version": "2.0",
- "notes": "화면을 윈도우 11 느낌으로 다듬음(둥근 카드·알약 선택 표시·연한 테두리·창 모서리 둥글게)",
+ "version": "2.1",
+ "notes": "화면을 윈도우 11 느낌으로 다듬음(둥근 카드·알약 선택 표시·연한 테두리) + Pretendard 글꼴 자동 받기",
  "files": [
   "hwp_table_inserter.py",
   "hwp_table_builder.py",
@@ -22,5 +22,10 @@
   "첨부 제목(남색).hwpx",
   "첨부 제목(하늘).hwpx",
   "첨부 제목(흑백).hwpx"
+ ],
+ "fonts": [
+  "Pretendard-Regular.otf",
+  "Pretendard-Bold.otf",
+  "Pretendard-LICENSE.txt"
  ]
 }
