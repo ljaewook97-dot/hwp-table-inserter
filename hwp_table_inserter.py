@@ -1,4 +1,4 @@
-# 한글 표 삽입기 v1.8
+# 한글 표 삽입기 v1.9
 #
 # 한 목록에 모든 표가 나옵니다. 항목을 누르면 열려 있는 한글의 커서 위치에 표가 들어갑니다.
 #   - templates 폴더의 디자인 견본(.hwpx) : 위쪽 [줄]·[칸]에 정한 크기로 만들어 넣습니다.
@@ -39,7 +39,7 @@ try:  # 자동 업데이트 모듈(없어도 프로그램은 그대로 돌아간
 except Exception:
     hwp_updater = None
 
-APP_VERSION = "1.8"
+APP_VERSION = "1.9"
 DEFAULT_UPDATE_REPO = "ljaewook97-dot/hwp-table-inserter"  # 새로 받은 사람도 따로 입력하지 않아도 자동 업데이트가 연결된다
 # exe로 묶어 실행할 때는 exe가 있는 폴더를, 그냥 실행할 때는 이 파일이 있는 폴더를 기준으로 삼는다
 if getattr(sys, "frozen", False):
@@ -127,10 +127,24 @@ _HWP_READY = set()  # 보안 모듈을 이미 등록한 개체
 
 
 def _is_visible(hwp):
+    """한글 창(문서 탭 여러 개일 수 있음) 중 하나라도 화면에 보이면 True. 예전엔 0번 창만 봐서, 0번이 숨은 창이면 못 찾았다"""
     try:
-        return bool(hwp.XHwpWindows.Item(0).Visible)
+        wins = hwp.XHwpWindows
+        n = int(wins.Count)
     except Exception:
         return False
+    try:
+        if wins.Active_XHwpWindow.Visible:
+            return True
+    except Exception:
+        pass
+    for i in range(n):
+        try:
+            if wins.Item(i).Visible:
+                return True
+        except Exception:
+            continue
+    return False
 
 
 def get_hwp():
