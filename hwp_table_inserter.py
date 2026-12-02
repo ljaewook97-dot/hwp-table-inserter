@@ -1,4 +1,4 @@
-# 한글 표 삽입기 v2.1
+# 한글 표 삽입기 v2.2
 #
 # 한 목록에 모든 표가 나옵니다. 항목을 누르면 열려 있는 한글의 커서 위치에 표가 들어갑니다.
 #   - templates 폴더의 디자인 견본(.hwpx) : 위쪽 [줄]·[칸]에 정한 크기로 만들어 넣습니다.
@@ -39,7 +39,7 @@ try:  # 자동 업데이트 모듈(없어도 프로그램은 그대로 돌아간
 except Exception:
     hwp_updater = None
 
-APP_VERSION = "2.1"
+APP_VERSION = "2.2"
 DEFAULT_UPDATE_REPO = "ljaewook97-dot/hwp-table-inserter"  # 새로 받은 사람도 따로 입력하지 않아도 자동 업데이트가 연결된다
 # exe로 묶어 실행할 때는 exe가 있는 폴더를, 그냥 실행할 때는 이 파일이 있는 폴더를 기준으로 삼는다
 if getattr(sys, "frozen", False):
@@ -150,6 +150,16 @@ def _round_window(win):
         ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(v), ctypes.sizeof(v))
     except Exception:
         pass
+
+
+def _mixc(a, b, t):
+    """a 색에 b 색을 t(0~1) 만큼 섞는다('#RRGGBB')."""
+    try:
+        pa = [int(a[i:i + 2], 16) for i in (1, 3, 5)]
+        pb = [int(b[i:i + 2], 16) for i in (1, 3, 5)]
+        return "#%02X%02X%02X" % tuple(round(x + (y - x) * t) for x, y in zip(pa, pb))
+    except Exception:
+        return a
 
 
 def _register_fonts(base_dir):
@@ -540,8 +550,9 @@ class App(tk.Tk):
 
         def tbtn(text, cmd, hover_fg):
             b = tk.Label(title, text=text, bg=T["group"], fg=T["sub"], font=self.font(9), width=3, cursor="hand2")
-            b.bind("<Enter>", lambda e: b.config(fg=hover_fg))
-            b.bind("<Leave>", lambda e: b.config(fg=T["sub"]))
+            hv = _mixc(T["group"], hover_fg, 0.16)  # 올리면 옅은 색 배경이 깔린다(윈도우 11 창 단추처럼)
+            b.bind("<Enter>", lambda e: b.config(fg=hover_fg, bg=hv))
+            b.bind("<Leave>", lambda e: b.config(fg=T["sub"], bg=T["group"]))
             b.bind("<Button-1>", lambda e: cmd(e))
             b.pack(side="right", fill="y")
             return b
@@ -1305,6 +1316,7 @@ class App(tk.Tk):
         fly.overrideredirect(True)
         fly.attributes("-topmost", True)
         fly.configure(bg=T["border"])
+        _round_window(fly)
         card = tk.Frame(fly, bg=T["card"])
         card.pack(padx=1, pady=1)
         head = tk.Frame(card, bg=T["card"])
