@@ -1,4 +1,4 @@
-# 한글 표 삽입기 v1.9
+# 한글 표 삽입기 v2.0
 #
 # 한 목록에 모든 표가 나옵니다. 항목을 누르면 열려 있는 한글의 커서 위치에 표가 들어갑니다.
 #   - templates 폴더의 디자인 견본(.hwpx) : 위쪽 [줄]·[칸]에 정한 크기로 만들어 넣습니다.
@@ -39,7 +39,7 @@ try:  # 자동 업데이트 모듈(없어도 프로그램은 그대로 돌아간
 except Exception:
     hwp_updater = None
 
-APP_VERSION = "1.9"
+APP_VERSION = "2.0"
 DEFAULT_UPDATE_REPO = "ljaewook97-dot/hwp-table-inserter"  # 새로 받은 사람도 따로 입력하지 않아도 자동 업데이트가 연결된다
 # exe로 묶어 실행할 때는 exe가 있는 폴더를, 그냥 실행할 때는 이 파일이 있는 폴더를 기준으로 삼는다
 if getattr(sys, "frozen", False):
@@ -108,6 +108,18 @@ THEME_NAMES = [("light", "밝음"), ("sand", "모래"), ("mint", "민트"), ("ro
                ("dark", "어둠"), ("midnight", "미드나잇"), ("forest", "숲"), ("graphite", "그라파이트"), ("contrast", "고대비")]
 
 
+def _soften_borders():
+    """테두리·구분선 색을 배경 쪽으로 조금 당겨 은은하게(고대비 테마는 그대로)."""
+    for name, t in THEMES.items():
+        if name == "contrast":
+            continue
+        a, b = t["border"], t["bg"]
+        t["border"] = "#%02X%02X%02X" % tuple(int(int(a[i:i + 2], 16) * 0.68 + int(b[i:i + 2], 16) * 0.32) for i in (1, 3, 5))
+
+
+_soften_borders()
+
+
 def _rgb(h):
     return [int(h[i:i + 2], 16) for i in (1, 3, 5)]
 
@@ -115,6 +127,45 @@ def _rgb(h):
 def lerp_color(a, b, t):
     ra, rb = _rgb(a), _rgb(b)
     return "#%02X%02X%02X" % tuple(int(ra[i] + (rb[i] - ra[i]) * t) for i in range(3))
+
+
+def _rrect(cv, x1, y1, x2, y2, r, **kw):
+    """둥근 모서리 사각형(캔버스). r 은 높이·너비의 절반을 넘지 않게 줄인다."""
+    r = max(0, min(r, (x2 - x1) / 2.0, (y2 - y1) / 2.0))
+    if r < 1:
+        return cv.create_rectangle(x1, y1, x2, y2, **kw)
+    pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
+    return cv.create_polygon(pts, smooth=True, **kw)
+
+
+def _round_window(win):
+    """윈도우 11 에서 창 모서리를 둥글게(윈도우 10 이하·다른 OS 에서는 아무 일도 안 함)."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        win.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(win.winfo_id()) or win.winfo_id()
+        v = ctypes.c_int(2)  # DWMWCP_ROUND
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(v), ctypes.sizeof(v))
+    except Exception:
+        pass
+
+
+def _register_fonts(base_dir):
+    """Pretendard 글꼴 파일(fonts 폴더 또는 한 단계 위 fonts 폴더)을 이 프로그램에서만 쓰게 등록(윈도우)."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        for d in (os.path.join(base_dir, "fonts"), os.path.join(os.path.dirname(base_dir), "fonts")):
+            if not os.path.isdir(d):
+                continue
+            for fn in os.listdir(d):
+                if fn.lower() in ("pretendard-regular.otf", "pretendard-bold.otf"):
+                    ctypes.windll.gdi32.AddFontResourceExW(os.path.join(d, fn), 0x10, 0)
+    except Exception:
+        pass
 
 
 def ease(t):  # 처음엔 빠르고 끝에서 부드럽게 멈추는 곡선
@@ -327,8 +378,10 @@ class App(tk.Tk):
         self.resizable(True, True)
         self.S = max(self.winfo_fpixels("1i") / 96.0, 1.0)  # 화면 배율
 
+        _register_fonts(BASE_DIR)
         fams = set(tkfont.families())
-        self.family = next((f for f in ("맑은 고딕", "Malgun Gothic", "Noto Sans CJK KR", "NanumGothic") if f in fams), "TkDefaultFont")
+        self.family = next((f for f in ("Pretendard", "맑은 고딕", "Malgun Gothic", "Noto Sans CJK KR", "NanumGothic") if f in fams), "TkDefaultFont")
+        _round_window(self)
 
         s = load_settings()
         self.theme_name = s.get("theme") if s.get("theme") in THEMES else "light"
@@ -772,8 +825,6 @@ class App(tk.Tk):
         self.slots = []
         for ti, e in enumerate(self.entries):
             self.slots.append({"y": y, "kind": "top", "idx": ti})
-            if not first:
-                cv.create_line(0, y, W, y, fill=T["border"])
             first = False
             if e["t"] == "item":
                 self.draw_row(e["it"], y, rh, W, False, r, c, rh)
@@ -798,19 +849,18 @@ class App(tk.Tk):
                         break
                     full = cy + rh <= bottom + 1
                     self.draw_row(it, cy, rh, W, True, r, c, min(rh, bottom - cy), draw_text=full)
-                    if i:
-                        cv.create_line(self.px(18), cy, W, cy, fill=T["border"])
                     self.hits.append((cy, min(cy + rh, bottom), "item", it))
                 if bottom > y:
                     cv.create_line(self.px(14), y, self.px(14), bottom, fill=T["accent"], width=1)
                 y = bottom
         self.slots.append({"y": y, "kind": "top", "idx": len(self.entries)})
-        cv.create_rectangle(0, top, W - 1, y, outline=T["border"])
+        card = _rrect(cv, 0, top, W - 1, max(y, top + 2), self.px(10), fill=T["card"], outline=T["border"])   # 목록 전체를 둥근 카드로
+        cv.tag_lower(card)
         total = self.total_height(False) + 2
         if total > self.cv_h + 1:  # 목록이 창보다 길면 오른쪽에 가는 막대로 위치를 보여 준다
             th = max(self.px(16), int(self.cv_h * self.cv_h / total))
             ty = int((self.cv_h - th) * (self.scroll / max(1, total - self.cv_h)))
-            cv.create_rectangle(W - self.px(4), ty + 1, W - 1, ty + th, fill=T["faint"], outline="")
+            _rrect(cv, W - self.px(6), ty + 2, W - self.px(3), ty + th, self.px(2), fill=T["faint"], outline="")
         self.draw_drop_mark(W)
 
     def draw_row(self, it, y, rh, W, indent, r, c, vis_h, draw_text=True):
@@ -820,9 +870,10 @@ class App(tk.Tk):
         cv = self.canvas
         v = self.hv.get(("i", it["path"]), 0.0)
         dragged = self.drag is not None and self.drag.get("on") and self.drag["id"] == "i:" + it["key"]
-        cv.create_rectangle(0, y, W, y + vis_h, fill=T["field"] if dragged else lerp_color(T["card"], T["hover"], v), outline="")
+        if dragged or v > 0.02:      # 마우스를 올린 줄만 둥근 칸으로 부드럽게 강조
+            _rrect(cv, self.px(4), y + 1, W - self.px(4), y + vis_h - 1, self.px(7), fill=T["field"] if dragged else lerp_color(T["card"], T["hover"], v), outline="")
         if v > 0:
-            cv.create_rectangle(0, y + 4, int(self.px(2) * v) + 1, y + vis_h - 4, fill=T["accent"], outline="")
+            _rrect(cv, self.px(7), y + self.px(8), self.px(7) + int(self.px(3) * v) + 1, y + vis_h - self.px(8), self.px(1.5), fill=T["accent"], outline="")
         if not draw_text:
             return
         mid = y + rh / 2
@@ -840,7 +891,7 @@ class App(tk.Tk):
         """작은 글자표(테두리만)"""
         w = self.fonts["badge"].measure(text) + self.px(12)
         h = self.px(14)
-        self.canvas.create_rectangle(right - w, mid - h / 2, right, mid + h / 2, outline=color, width=1)
+        _rrect(self.canvas, right - w, mid - h / 2, right, mid + h / 2, h / 2.0, outline=color, width=1, fill="")
         self.canvas.create_text(right - w / 2, mid, text=text, fill=color, font=self.fonts["badge"])
 
     def draw_group(self, e, y, gh, W, p):
@@ -850,7 +901,7 @@ class App(tk.Tk):
         cv = self.canvas
         v = self.hv.get(("g", e["name"]), 0.0)
         dragged = self.drag is not None and self.drag.get("on") and self.drag["id"] == "g:" + e["name"]
-        cv.create_rectangle(0, y, W, y + gh, fill=T["field"] if dragged else lerp_color(T["group"], T["hover"], v), outline="")
+        _rrect(cv, self.px(4), y + 2, W - self.px(4), y + gh - 2, self.px(8), fill=T["field"] if dragged else lerp_color(T["group"], T["hover"], v), outline="")
         mid = y + gh / 2
         cv.create_text(self.px(12), mid, text="▾" if p > 0.5 else "▸", fill=T["accent"], font=self.fonts["arrow"])
         cv.create_text(self.px(24), mid, text=e["name"], anchor="w", fill=T["text"], font=self.fonts["bold"])

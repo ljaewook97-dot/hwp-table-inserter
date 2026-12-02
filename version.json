@@ -1,26 +1,26 @@
 {
-  "version": "1.9",
-  "notes": "한글에 문서가 여러 개(탭) 열려 있을 때 한글을 못 찾던 문제 수정",
-  "files": [
-    "hwp_table_inserter.py",
-    "hwp_table_builder.py",
-    "hwp_updater.py",
-    "hwp_access.py"
-  ],
-  "templates": [
-    "기본 표(연회색).hwpx",
-    "기본 표(하늘).hwpx",
-    "노잼 보고서st.hwpx",
-    "법령.hwpx"
-  ],
-  "fixed": [
-    "제목(빨강).hwpx",
-    "제목(빨파).hwpx",
-    "제목(파랑).hwpx",
-    "제목(하늘).hwpx",
-    "첨부 바탕(연두).hwpx",
-    "첨부 제목(남색).hwpx",
-    "첨부 제목(하늘).hwpx",
-    "첨부 제목(흑백).hwpx"
-  ]
+ "version": "2.0",
+ "notes": "화면을 윈도우 11 느낌으로 다듬음(둥근 카드·알약 선택 표시·연한 테두리·창 모서리 둥글게)",
+ "files": [
+  "hwp_table_inserter.py",
+  "hwp_table_builder.py",
+  "hwp_updater.py",
+  "hwp_access.py"
+ ],
+ "templates": [
+  "기본 표(연회색).hwpx",
+  "기본 표(하늘).hwpx",
+  "노잼 보고서st.hwpx",
+  "법령.hwpx"
+ ],
+ "fixed": [
+  "제목(빨강).hwpx",
+  "제목(빨파).hwpx",
+  "제목(파랑).hwpx",
+  "제목(하늘).hwpx",
+  "첨부 바탕(연두).hwpx",
+  "첨부 제목(남색).hwpx",
+  "첨부 제목(하늘).hwpx",
+  "첨부 제목(흑백).hwpx"
+ ]
 }
