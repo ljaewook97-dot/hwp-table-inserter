@@ -1,4 +1,4 @@
-# 한글 표 삽입기 v2.2
+# 한글 표 삽입기 v2.3
 #
 # 한 목록에 모든 표가 나옵니다. 항목을 누르면 열려 있는 한글의 커서 위치에 표가 들어갑니다.
 #   - templates 폴더의 디자인 견본(.hwpx) : 위쪽 [줄]·[칸]에 정한 크기로 만들어 넣습니다.
@@ -39,7 +39,7 @@ try:  # 자동 업데이트 모듈(없어도 프로그램은 그대로 돌아간
 except Exception:
     hwp_updater = None
 
-APP_VERSION = "2.2"
+APP_VERSION = "2.3"
 DEFAULT_UPDATE_REPO = "ljaewook97-dot/hwp-table-inserter"  # 새로 받은 사람도 따로 입력하지 않아도 자동 업데이트가 연결된다
 # exe로 묶어 실행할 때는 exe가 있는 폴더를, 그냥 실행할 때는 이 파일이 있는 폴더를 기준으로 삼는다
 if getattr(sys, "frozen", False):
@@ -182,9 +182,8 @@ def ease(t):  # 처음엔 빠르고 끝에서 부드럽게 멈추는 곡선
     return 1 - (1 - t) ** 3
 
 
-# ---------- 한글 연결 (한 번 연결한 개체는 재사용해서 빠르게) ----------
-_HWP_CACHE = {}  # {개체이름: 개체}
-_HWP_READY = set()  # 보안 모듈을 이미 등록한 개체
+# ---------- 한글 연결 (누를 때마다 새로 찾음: 튕긴 한글의 죽은 개체를 붙잡지 않으려고) ----------
+_HWP_READY = set()  # 보안 모듈을 이미 등록한 개체(id)
 
 
 def _is_visible(hwp):
@@ -209,12 +208,14 @@ def _is_visible(hwp):
 
 
 def get_hwp():
-    """화면에 보이는 한글 개체를 돌려준다. 없으면 None."""
+    """화면에 보이는 한글 개체를 돌려준다. 없으면 None.
+    한글이 튕겼다 다시 켜지면 개체 이름(!HwpObject.130.1)이 똑같아서, 이름으로 개체를 재사용하면
+    죽은 개체를 계속 붙잡는다. 그래서 눌릴 때마다 실행 중 목록에서 새로 가져온다(밀리초 단위라 느리지 않음)."""
     if not HAS_WIN32:
         raise RuntimeError("pywin32가 설치되어 있지 않아 한글에 연결할 수 없습니다.")
     rot = pythoncom.GetRunningObjectTable()
     ctx = pythoncom.CreateBindCtx(0)
-    alive = {}
+    visible = []
     for moniker in rot.EnumRunning():
         try:
             name = moniker.GetDisplayName(ctx, None)
@@ -222,42 +223,51 @@ def get_hwp():
             continue
         if "HwpObject" not in name:
             continue
-        hwp = _HWP_CACHE.get(name)
-        if hwp is None:
-            try:
-                obj = rot.GetObject(moniker)
-                hwp = win32.Dispatch(obj.QueryInterface(pythoncom.IID_IDispatch))
-            except Exception:
-                continue
-        alive[name] = hwp
-    _HWP_CACHE.clear()
-    _HWP_CACHE.update(alive)
-    visible = [(n, h) for n, h in alive.items() if _is_visible(h)]
+        try:
+            obj = rot.GetObject(moniker)
+            hwp = win32.Dispatch(obj.QueryInterface(pythoncom.IID_IDispatch))
+        except Exception:
+            continue  # 죽은 개체(튕긴 한글이 남긴 흔적)는 건너뜀
+        if _is_visible(hwp):
+            visible.append(hwp)
     if not visible:
         return None
-    name, hwp = visible[-1]
-    if name not in _HWP_READY:
+    hwp = visible[-1]
+    try:
+        key = hwp.XHwpWindows.Active_XHwpWindow.hWnd  # 한글 프로그램마다 다른 값
+    except Exception:
+        key = id(hwp)
+    if key not in _HWP_READY:
         try:
             hwp.RegisterModule("FilePathCheckDLL", "FilePathCheckerModule")
         except Exception:
             pass
-        _HWP_READY.add(name)
+        _HWP_READY.add(key)
     return hwp
 
 
 def insert_file(path):
-    hwp = get_hwp()
-    if hwp is None:
-        raise RuntimeError("열려 있는 한글을 찾지 못했습니다. 한글을 열고 커서를 둔 뒤 다시 눌러 주세요.")
-    pset = hwp.HParameterSet.HInsertFile
-    hwp.HAction.GetDefault("InsertFile", pset.HSet)
-    pset.filename = path
-    pset.KeepSection = 0
-    pset.KeepCharshape = 1
-    pset.KeepParashape = 1
-    pset.KeepStyle = 1
-    if not hwp.HAction.Execute("InsertFile", pset.HSet):
-        raise RuntimeError("삽입에 실패했습니다. (한글이 거부함)")
+    last = None
+    for _attempt in range(2):  # 연결이 끊긴 개체였다면 한 번 더 새로 찾아서 시도
+        hwp = get_hwp()
+        if hwp is None:
+            raise RuntimeError("열려 있는 한글을 찾지 못했습니다. 한글을 열고 커서를 둔 뒤 다시 눌러 주세요.")
+        try:
+            pset = hwp.HParameterSet.HInsertFile
+            hwp.HAction.GetDefault("InsertFile", pset.HSet)
+            pset.filename = path
+            pset.KeepSection = 0
+            pset.KeepCharshape = 1
+            pset.KeepParashape = 1
+            pset.KeepStyle = 1
+            ok = hwp.HAction.Execute("InsertFile", pset.HSet)
+        except Exception as e:  # COM 호출 자체가 실패(한글이 죽은 뒤 등)
+            last = e
+            continue
+        if not ok:
+            raise RuntimeError("삽입에 실패했습니다. (한글이 거부함)")
+        return
+    raise RuntimeError(f"한글과 연결이 끊겼습니다. 한글에서 문서를 한 번 클릭한 뒤 다시 눌러 주세요. ({type(last).__name__})")
 
 
 # ---------- 목록 ----------

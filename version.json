@@ -1,31 +1,31 @@
 {
- "version": "2.2",
- "notes": "화면을 윈도우 11 느낌으로 다듬음(둥근 카드·알약 선택 표시·창 단추 호버) + Pretendard 글꼴 자동 받기",
- "files": [
-  "hwp_table_inserter.py",
-  "hwp_table_builder.py",
-  "hwp_updater.py",
-  "hwp_access.py"
- ],
- "templates": [
-  "기본 표(연회색).hwpx",
-  "기본 표(하늘).hwpx",
-  "노잼 보고서st.hwpx",
-  "법령.hwpx"
- ],
- "fixed": [
-  "제목(빨강).hwpx",
-  "제목(빨파).hwpx",
-  "제목(파랑).hwpx",
-  "제목(하늘).hwpx",
-  "첨부 바탕(연두).hwpx",
-  "첨부 제목(남색).hwpx",
-  "첨부 제목(하늘).hwpx",
-  "첨부 제목(흑백).hwpx"
- ],
- "fonts": [
-  "Pretendard-Regular.otf",
-  "Pretendard-Bold.otf",
-  "Pretendard-LICENSE.txt"
- ]
+  "version": "2.3",
+  "notes": "한글이 튕겼다 다시 켜진 뒤에도 삽입되도록 수정(누를 때마다 새로 연결)",
+  "files": [
+    "hwp_table_inserter.py",
+    "hwp_table_builder.py",
+    "hwp_updater.py",
+    "hwp_access.py"
+  ],
+  "templates": [
+    "기본 표(연회색).hwpx",
+    "기본 표(하늘).hwpx",
+    "노잼 보고서st.hwpx",
+    "법령.hwpx"
+  ],
+  "fixed": [
+    "제목(빨강).hwpx",
+    "제목(빨파).hwpx",
+    "제목(파랑).hwpx",
+    "제목(하늘).hwpx",
+    "첨부 바탕(연두).hwpx",
+    "첨부 제목(남색).hwpx",
+    "첨부 제목(하늘).hwpx",
+    "첨부 제목(흑백).hwpx"
+  ],
+  "fonts": [
+    "Pretendard-Regular.otf",
+    "Pretendard-Bold.otf",
+    "Pretendard-LICENSE.txt"
+  ]
 }
